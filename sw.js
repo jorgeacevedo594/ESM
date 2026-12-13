@@ -1,4 +1,4 @@
-const CACHE = 'ssma-esm-v2';
+const CACHE = 'ssma-esm-v3';
 const FILES = [
   './',
   './index.html',
@@ -23,6 +23,8 @@ self.addEventListener('activate', e => {
 });
 
 self.addEventListener('fetch', e => {
+  // El ingreso (clave única ESM) va siempre directo a la red: solo se guardan los archivos de la propia app.
+  if (e.request.method !== 'GET' || new URL(e.request.url).origin !== self.location.origin) return;
   e.respondWith(
     caches.match(e.request).then(cached => cached || fetch(e.request))
   );
