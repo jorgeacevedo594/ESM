@@ -758,7 +758,7 @@ function vistaLogin(aviso) {
   document.body.classList.add('sin-sesion');
   el('ingreso').innerHTML = `
   <div class="card">
-    <div class="ing-titulo"><b>Verificaciones SSMA</b><br>Acceso solo para usuarios autorizados</div>
+    <div class="ing-titulo"><b>Verificaciones SSMA</b></div>
     <form id="lform" autocomplete="${DISP.personal ? 'on' : 'off'}">
       <div class="ing-campo"><label for="lrut">RUT</label>
         <input id="lrut" name="username" inputmode="text" placeholder="12345678-9" autocomplete="${DISP.personal ? 'username' : 'off'}"

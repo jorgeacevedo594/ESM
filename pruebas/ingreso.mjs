@@ -83,7 +83,7 @@ await prueba('textos del ingreso iguales a las demás apps ESM, y el PIN escrito
   const t = await pag.textContent('#ingreso');
   assert.ok(t.includes('¿Primera vez, o te restablecieron el PIN? Inventa un PIN de 4 a 6 números y guárdalo. Es el mismo para todas las apps ESM que te aplican por tu cargo.'));
   assert.ok(t.includes('Este equipo es solo mío') && t.includes('Déjala sin marcar si este computador o teléfono es compartido.'));
-  assert.ok(!/dispositivo|app de EPP/i.test(t));
+  assert.ok(!/dispositivo|app de EPP|Acceso solo/i.test(t) && t.includes('Verificaciones SSMA'));
   assert.equal(await pag.getAttribute('#lpin', 'placeholder'), '4 a 6 números'); assert.equal((await pag.textContent('#lbtn')).trim(), 'Ingresar');
   await pag.fill('#lpin', '2580'); await pag.click('#lpersonal');
   assert.equal(await pag.inputValue('#lpin'), '2580'); assert.equal(await pag.getAttribute('#lpin', 'type'), 'password');
