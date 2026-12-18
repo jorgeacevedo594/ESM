@@ -177,7 +177,8 @@
   #ingreso .ing-msg.error { background: #fee2e2; color: #991b1b; }
   #ingreso .ing-msg.info { background: #e8f0fe; color: #1e3a6e; }
   #ingreso .ing-msg.ok { background: #d1fae5; color: #065f46; }
-  #ingreso .ing-nota { margin-top: 14px; font-size: 0.78rem; color: #6b7280; text-align: center; }
+  #ingreso .ing-aviso { background: #e8f0fe; color: #1e3a6e; border-radius: 8px; padding: 9px 11px; margin: 0 0 10px; font-size: 0.8rem; line-height: 1.35; text-align: left; }
+  .ing-toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 10005; background: #065f46; color: #fff; padding: 10px 16px; border-radius: 10px; font-size: 0.88rem; font-weight: 600; line-height: 1.35; max-width: min(92vw, 520px); text-align: center; box-shadow: 0 6px 24px rgba(0,0,0,.3); cursor: pointer; }
   #inact { position: fixed; left: 12px; right: 12px; bottom: 12px; z-index: 50; display: none; gap: 10px; align-items: center; justify-content: center; flex-wrap: wrap; background: #fef3c7; color: #92400e; border: 1px solid #f59e0b; border-radius: 10px; padding: 10px 14px; font-size: 0.85rem; }
   #inact button { background: #1e3a6e; color: white; border: none; border-radius: 8px; padding: 6px 12px; font-weight: 700; cursor: pointer; }
   .franja-prueba { background: #fde047; color: #111; border: 2px solid #111; border-radius: 10px; padding: 8px 12px; margin-bottom: 12px; font-size: 0.82rem; text-align: center; }
@@ -527,7 +528,7 @@ if ('serviceWorker' in navigator) {
 </script>
 <script>
 /* ===== Ingreso con la clave única ESM =====
-   Molde común de las apps ESM (el mismo de EPP y DS 160): RUT + PIN + casilla "Este dispositivo es solo mío".
+   Molde común de las apps ESM (el mismo de EPP y DS 160): RUT + PIN + casilla "Este equipo es solo mío".
    La pantalla llama directo a la puerta compartida (base de EPP). Esta app no tiene servidor: el ingreso
    decide quién ve el formulario, y la puerta deja registro de cada ingreso.
    Solo cambia el ingreso: el formulario y el PowerPoint funcionan igual que antes. */
@@ -546,7 +547,7 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp
 const el = id => document.getElementById(id);
 
 /* ===== Dispositivo: compartido (por defecto) o personal =====
-   Personal ("Este dispositivo es solo mío"): la sesión queda guardada en el equipo.
+   Personal ("Este equipo es solo mío"): la sesión queda guardada en el equipo.
    Compartido: la sesión vive solo en la pestaña y se cierra sola tras un rato sin uso. */
 const DISP = { personal: (() => { try { return localStorage.getItem('ssma_personal') === '1'; } catch (e) { return false; } })() };
 const SES = {
@@ -569,6 +570,10 @@ const QUIEN = {
    Equipo compartido: casilla numérica común con los números ocultos. Al no ser una casilla de contraseña, el navegador no ofrece guardarla.
    Si el navegador no sabe ocultar los números de una casilla común, se usa la de contraseña: primero está que el PIN no se vea. */
 const PIN_OCULTABLE = (() => { try { return CSS.supports('-webkit-text-security', 'disc') || CSS.supports('text-security', 'disc'); } catch (e) { return false; } })();
+/* Textos del ingreso, iguales en todas las apps ESM (aprobados por Jorge el 18-12-2026) */
+const PIN_PISTA = 'placeholder="4 a 6 números"';
+const PIN_AVISO = '¿Primera vez, o te restablecieron el PIN? Inventa un PIN de 4 a 6 números y guárdalo. Es el mismo para todas las apps ESM que te aplican por tu cargo.';
+const PIN_CREADO = 'PIN creado. Es el mismo para todas las apps ESM que te aplican por tu cargo.';
 function casillaPin(id, personal, extra) {
   extra = extra || '';
   if (personal) return `<input id="${id}" name="password" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password" ${extra}>`;
@@ -605,7 +610,7 @@ async function puerta(fn, args) {
 }
 function mapErr(e) {
   if (e && e.puerta) return e.puerta.mensaje || 'No se pudo ingresar.';
-  if (e && e.sinRed) return 'Sin conexión. Revisa tu señal e intenta de nuevo.';
+  if (e && e.sinRed) return 'Sin conexión. Revisa tu señal.';
   return 'No se pudo comprobar tu clave en este momento. Intenta de nuevo en unos minutos.';
 }
 
@@ -672,7 +677,7 @@ async function hacerLogin() {
   const btn = el('lbtn');
   if (!rut || !pin) return mensaje('error', 'Escribe tu RUT y tu PIN.');
   if (!RUT.valido(rut)) return mensaje('error', RUT_MAL);
-  btn.disabled = true; btn.textContent = 'Entrando…';
+  btn.disabled = true; btn.textContent = 'Ingresando…';
   mensaje('info', 'Verificando…');
   try {
     const r = await puerta('puerta_ingresar', { p_rut: rut, p_pin: pin, p_app: APP });
@@ -681,12 +686,14 @@ async function hacerLogin() {
     S.token = r.token; S.persona = r.persona; CFG = r.config || {}; comprobadaEn = Date.now();
     SES.set(r.token); QUIEN.set(S.persona, CFG); INACT.last = 0; marcarActividad();
     ofrecerGuardarPin(rut, pin, r.persona && r.persona.nombre);   /* solo en dispositivo personal */
+    /* Primer ingreso o PIN restablecido: ya dentro de la app se avisa que el PIN es el mismo para todas las apps (ver entrar) */
+    if (r.primera_vez) { try { sessionStorage.setItem('ssma_pin_creado', '1'); } catch (e) {} }
     /* Si en esta pantalla quedó un formulario a medias de otra persona, se parte con uno limpio. */
     if (ULTIMA !== null && r.persona && ULTIMA !== r.persona.id) { location.reload(); return; }
     entrar();
   } catch (e) {
     mensaje('error', mapErr(e));
-    btn.disabled = false; btn.textContent = 'Entrar';
+    btn.disabled = false; btn.textContent = 'Ingresar';
   }
 }
 function cerrarAqui(aviso) {
@@ -701,7 +708,7 @@ async function salir(aviso) {
 }
 function pintarUsuario() {
   const p = S.persona; if (!p) return;
-  el('userbox').innerHTML = `<div><b>${esc(p.nombre)}</b><small>${DISP.personal ? 'Dispositivo personal' : 'Equipo compartido · se cierra tras ' + minInact() + ' min sin uso'}</small></div><button type="button" id="bsalir">Salir</button>`;
+  el('userbox').innerHTML = `<div><b>${esc(p.nombre)}</b><small>${DISP.personal ? 'Equipo personal' : 'Equipo compartido · se cierra tras ' + minInact() + ' min sin uso'}</small></div><button type="button" id="bsalir">Salir</button>`;
   el('bsalir').addEventListener('click', () => salir());
 }
 function entrar() {
@@ -711,6 +718,13 @@ function entrar() {
   el('ingreso').innerHTML = '';
   document.body.classList.remove('sin-sesion');
   window.scrollTo(0, 0);
+  try { if (sessionStorage.getItem('ssma_pin_creado')) { sessionStorage.removeItem('ssma_pin_creado'); avisoAbajo(PIN_CREADO, 8000); } } catch (e) {}
+}
+/* Aviso corto abajo de la pantalla. Un toque lo cierra. */
+function avisoAbajo(texto, ms) {
+  const t = document.createElement('div'); t.className = 'ing-toast'; t.setAttribute('role', 'status'); t.textContent = texto;
+  const quitar = () => { try { t.remove(); } catch (e) {} };
+  t.addEventListener('click', quitar); document.body.appendChild(t); setTimeout(quitar, ms || 8000);
 }
 
 /* ===== Cierre por inactividad (solo equipos compartidos), igual que en EPP ===== */
@@ -749,15 +763,14 @@ function vistaLogin(aviso) {
       <div class="ing-campo"><label for="lrut">RUT</label>
         <input id="lrut" name="username" inputmode="text" placeholder="12345678-9" autocomplete="${DISP.personal ? 'username' : 'off'}"
                autocapitalize="characters" autocorrect="off" spellcheck="false"></div>
+      <div class="ing-aviso">${PIN_AVISO}</div>
       <div class="ing-campo"><label for="lpin">PIN</label>
-        <div id="lpin_caja">${casillaPin('lpin', DISP.personal, 'placeholder="4 a 6 dígitos"')}</div></div>
-      <label class="ing-casilla"><input type="checkbox" id="lpersonal" ${DISP.personal ? 'checked' : ''}><span><b>Este dispositivo es solo mío</b>
-        <small>Déjala sin marcar en computadores y celulares de trabajo compartidos: la sesión se cerrará sola al cerrar el navegador o tras un rato sin uso.</small></span></label>
-      <button type="submit" class="ing-boton" id="lbtn">Entrar</button>
+        <div id="lpin_caja">${casillaPin('lpin', DISP.personal, PIN_PISTA)}</div></div>
+      <label class="ing-casilla"><input type="checkbox" id="lpersonal" ${DISP.personal ? 'checked' : ''}><span><b>Este equipo es solo mío</b>
+        <small>Déjala sin marcar si este computador o teléfono es compartido.</small></span></label>
+      <button type="submit" class="ing-boton" id="lbtn">Ingresar</button>
     </form>
     <div id="lmsg" class="ing-msg oculto"></div>
-    <div class="ing-nota">Si ya usas la app de EPP, entra con ese mismo PIN.
-      Si es tu primera vez, el PIN que escribas queda registrado como tuyo.</div>
   </div>`;
   /* Formulario real: Enter en el PIN o el botón ingresan. Enter en el RUT pasa al PIN. */
   el('lform').addEventListener('submit', e => { e.preventDefault(); hacerLogin(); });
@@ -767,7 +780,9 @@ function vistaLogin(aviso) {
     const personal = el('lpersonal').checked;
     el('lform').setAttribute('autocomplete', personal ? 'on' : 'off');
     el('lrut').setAttribute('autocomplete', personal ? 'username' : 'off');
-    el('lpin_caja').innerHTML = casillaPin('lpin', personal, 'placeholder="4 a 6 dígitos"');
+    const escrito = el('lpin') ? el('lpin').value : '';   /* lo ya escrito pasa a la casilla nueva: el PIN no se borra al marcar */
+    el('lpin_caja').innerHTML = casillaPin('lpin', personal, PIN_PISTA);
+    el('lpin').value = escrito;
   });
   RUT.auto(el('lrut'));
   if (aviso) mensaje('info', aviso);
