@@ -1,4 +1,4 @@
-const CACHE = 'ssma-esm-v4';
+const CACHE = 'ssma-esm-v5';
 const FILES = [
   './',
   './index.html',
