@@ -34,7 +34,7 @@ async function contexto(sw = 'block') {
     let r = { ok: true };
     if (fn === 'puerta_ingresar') r = estado.ingresar || (args.p_pin === '1234'
       ? { ok: true, token: 'a'.repeat(48), app: 'ssma', persona: PERSONA, acciones: ['verificar'], primera_vez: false, config: estado.config }
-      : { ok: false, error: 'PIN_INCORRECTO', restantes: 4, mensaje: 'PIN incorrecto. Te quedan 4 intentos. Si cambiaste tu PIN hace poco, tu teléfono puede tener guardado el anterior: bórralo y escribe el nuevo.' });
+      : { ok: false, error: 'PIN_INCORRECTO', restantes: 4, mensaje: 'PIN incorrecto. Te quedan 4 intentos.' });
     if (fn === 'puerta_sesion') r = estado.sesion || { ok: true, app: 'ssma', persona: PERSONA, acciones: ['verificar'], config: estado.config };
     if (fn === 'prueba_cuentas_lista') r = [{ descripcion: 'Cuenta 22', nota: 'ssma.verificar', rut: '11111111-1', pin: '1234' }];
     return ruta.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(r) });
@@ -78,6 +78,32 @@ await prueba('casilla sin marcar: el PIN no es una casilla de contraseña; marca
   await pag.click('#lpersonal'); assert.equal(await pag.getAttribute('#lpin', 'type'), 'text');
   await ctx.close();
 });
+await prueba('textos del ingreso iguales a las demás apps ESM, y el PIN escrito no se borra al marcar o desmarcar la casilla', async () => {
+  const { ctx } = await contexto(); const { pag } = await abrir(ctx);
+  const t = await pag.textContent('#ingreso');
+  assert.ok(t.includes('¿Primera vez, o te restablecieron el PIN? Inventa un PIN de 4 a 6 números y guárdalo. Es el mismo para todas las apps ESM que te aplican por tu cargo.'));
+  assert.ok(t.includes('Este equipo es solo mío') && t.includes('Déjala sin marcar si este computador o teléfono es compartido.'));
+  assert.ok(!/dispositivo|app de EPP/i.test(t));
+  assert.equal(await pag.getAttribute('#lpin', 'placeholder'), '4 a 6 números'); assert.equal((await pag.textContent('#lbtn')).trim(), 'Ingresar');
+  await pag.fill('#lpin', '2580'); await pag.click('#lpersonal');
+  assert.equal(await pag.inputValue('#lpin'), '2580'); assert.equal(await pag.getAttribute('#lpin', 'type'), 'password');
+  await pag.click('#lpersonal');
+  assert.equal(await pag.inputValue('#lpin'), '2580'); assert.match(await pag.getAttribute('#lpin', 'class'), /pin-oculto/);
+  await ctx.close();
+});
+await prueba('primer ingreso o PIN restablecido: ya dentro avisa que el PIN creado es el mismo para todas las apps; en un ingreso normal no', async () => {
+  const { ctx, estado } = await contexto(); const { pag, errores } = await abrir(ctx);
+  estado.ingresar = { ok: true, token: 'c'.repeat(48), app: 'ssma', persona: PERSONA, acciones: ['verificar'], primera_vez: true, config: estado.config };
+  await ingresar(pag); await pag.waitForFunction(() => !document.body.classList.contains('sin-sesion'));
+  assert.equal((await pag.textContent('.ing-toast')).trim(), 'PIN creado. Es el mismo para todas las apps ESM que te aplican por tu cargo.');
+  await pag.click('.ing-toast'); assert.equal(await pag.locator('.ing-toast').count(), 0);
+  assert.match(await pag.textContent('#userbox'), /Equipo compartido/);
+  await pag.click('#bsalir'); await pag.waitForSelector('#lrut');
+  estado.ingresar = null;
+  await ingresar(pag, { personal: true }); await pag.waitForFunction(() => !document.body.classList.contains('sin-sesion'));
+  assert.equal(await pag.locator('.ing-toast').count(), 0); assert.match(await pag.textContent('#userbox'), /Equipo personal/);
+  assert.deepEqual(errores, []); await ctx.close();
+});
 await prueba('el RUT se ordena solo y uno mal escrito no llega a la puerta', async () => {
   const { ctx, estado } = await contexto(); const { pag } = await abrir(ctx);
   await pag.fill('#lrut', '11.111.111-1'); assert.equal(await pag.inputValue('#lrut'), '11111111-1');
@@ -88,7 +114,7 @@ await prueba('el RUT se ordena solo y uno mal escrito no llega a la puerta', asy
 await prueba('PIN incorrecto: se muestra el mensaje de la puerta tal cual y no se entra', async () => {
   const { ctx, estado } = await contexto(); const { pag } = await abrir(ctx);
   await ingresar(pag, { pin: '0000' }); await pag.waitForSelector('#lmsg.error');
-  assert.match(await pag.textContent('#lmsg'), /Si cambiaste tu PIN hace poco/); assert.equal(await dentro(pag), false);
+  assert.equal((await pag.textContent('#lmsg')).trim(), 'PIN incorrecto. Te quedan 4 intentos.'); assert.equal(await dentro(pag), false);
   assert.equal(estado.llamadas[0].fn, 'puerta_ingresar'); assert.deepEqual(estado.llamadas[0].args, { p_rut: '11111111-1', p_pin: '0000', p_app: 'ssma' });
   assert.ok(estado.llamadas[0].url.startsWith(PRUEBA), 'fuera de la dirección oficial debe usar la base de prueba');
   await ctx.close();
@@ -109,7 +135,7 @@ await prueba('ingreso en equipo compartido: entra, muestra el nombre arriba, gua
 await prueba('ingreso en dispositivo personal: el equipo recuerda la casilla y la sesión sigue en una pestaña nueva', async () => {
   const { ctx } = await contexto(); const { pag } = await abrir(ctx);
   await ingresar(pag, { personal: true }); await pag.waitForFunction(() => !document.body.classList.contains('sin-sesion'));
-  assert.match(await pag.textContent('#userbox'), /Dispositivo personal/);
+  assert.match(await pag.textContent('#userbox'), /Equipo personal/);
   assert.equal(await pag.evaluate(() => localStorage.getItem('ssma_token')), 'a'.repeat(48)); assert.equal(await pag.evaluate(() => localStorage.getItem('ssma_personal')), '1');
   const otra = await abrir(ctx); assert.equal(await dentro(otra.pag), true);
   await otra.pag.click('#bsalir'); await otra.pag.waitForSelector('#lrut');
